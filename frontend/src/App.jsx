@@ -65,6 +65,7 @@ function App() {
     const [authUser, setAuthUser] = useState(readStoredUser);
     const [isConnecting, setIsConnecting] = useState(false);
     const [authError, setAuthError] = useState("");
+    const [activePage, setActivePage] = useState("overview");
 
     const [emailStats, setEmailStats] = useState(null);
     const [categoryCounts, setCategoryCounts] = useState(null);
@@ -474,26 +475,24 @@ function App() {
 
                 <p className="nav-heading">WORKSPACE</p>
 
-                <nav className="navigation">
-                    <div className="nav-item active">
-                        <span className="nav-icon">▦</span>
-                        <span>Overview</span>
-                    </div>
-
-                    <div className="nav-item">
-                        <span className="nav-icon">✉</span>
-                        <span>Emails</span>
-                    </div>
-
-                    <div className="nav-item">
-                        <span className="nav-icon">↻</span>
-                        <span>Cleanup history</span>
-                    </div>
-
-                    <div className="nav-item">
-                        <span className="nav-icon">◇</span>
-                        <span>Rules &amp; whitelist</span>
-                    </div>
+                <nav className="navigation" aria-label="Main navigation">
+                    {[
+                        { id: "overview", icon: "▦", label: "Overview" },
+                        { id: "emails", icon: "✉", label: "Emails" },
+                        { id: "history", icon: "↻", label: "Cleanup history" },
+                        { id: "rules", icon: "◇", label: "Rules & whitelist" },
+                    ].map((item) => (
+                        <button
+                            key={item.id}
+                            type="button"
+                            className={`nav-item ${activePage === item.id ? "active" : ""}`}
+                            onClick={() => setActivePage(item.id)}
+                            aria-current={activePage === item.id ? "page" : undefined}
+                        >
+                            <span className="nav-icon" aria-hidden="true">{item.icon}</span>
+                            <span>{item.label}</span>
+                        </button>
+                    ))}
                 </nav>
 
                 <div className="sidebar-bottom">
@@ -533,7 +532,7 @@ function App() {
             <main className="main-content">
                 <header className="topbar">
                     <p>
-                        Workspace <span>/</span> Overview
+                        Workspace <span>/</span> {({ overview: "Overview", emails: "Emails", history: "Cleanup history", rules: "Rules & whitelist" })[activePage]}
                     </p>
 
                     <div
@@ -658,6 +657,8 @@ function App() {
                         </div>
                     )}
 
+                    {activePage === "overview" && (
+                        <>
                     <section className="welcome-section">
                         <div className="welcome-copy">
                             <p className="eyebrow">
@@ -766,14 +767,56 @@ function App() {
                     {/* Actual email list */}
                     <EmailList token={isAuthenticated ? authToken : ""} />
 
-                    <footer className="dashboard-footer">
+                        </>
+                    )}
+
+                    {activePage === "emails" && (
+                        <section className="workspace-page">
+                            <div className="workspace-page-heading">
+                                <p className="eyebrow">YOUR INBOX</p>
+                                <h1>Your emails</h1>
+                                <p>Review categorized emails and choose what happens to them.</p>
+                            </div>
+                            <EmailList token={isAuthenticated ? authToken : ""} />
+                        </section>
+                    )}
+
+                    {activePage === "history" && (
+                        <section className="workspace-page">
+                            <div className="workspace-page-heading">
+                                <p className="eyebrow">ACTIVITY</p>
+                                <h1>Cleanup history</h1>
+                                <p>Review your cleanup activity and available actions.</p>
+                            </div>
+                            <CleanupActivity token={isAuthenticated ? authToken : ""} />
+                        </section>
+                    )}
+
+                    {activePage === "rules" && (
+                        <section className="workspace-page">
+                            <div className="workspace-page-heading">
+                                <p className="eyebrow">INBOX PROTECTION</p>
+                                <h1>Rules &amp; whitelist</h1>
+                                <p>Manage protected senders and emails you never want to lose.</p>
+                            </div>
+                            <div className="panel rules-coming-soon">
+                                <div className="empty-state">
+                                    <div className="empty-icon">◇</div>
+                                    <h3>Protection controls are coming next</h3>
+                                    <p>Your existing protected-email data remains active. The management interface will be added in the next step.</p>
+                                </div>
+                            </div>
+                        </section>
+                    )}
+
+                    {activePage === "overview" && <footer className="dashboard-footer">
                         <span>ClearMail · Gmail Storage Cleaner</span>
                         <span>
                             {isAuthenticated
                                 ? "Google account connected"
                                 : "Dashboard preview"}
                         </span>
-                    </footer>
+                    </footer>}
                 </div>
             </main>
             <ThemeToggle />

@@ -843,3 +843,129 @@
         animation: none !important;
     }
 }
+
+
+
+/* Functional sidebar navigation */
+.navigation .nav-item {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.navigation .nav-item:hover {
+    background: var(--surface-muted, #f3f6fb);
+    color: var(--text-primary, #202c40);
+}
+
+.navigation .nav-item:focus-visible {
+    outline: 2px solid var(--accent-color, #2259d6);
+    outline-offset: 2px;
+}
+
+.workspace-page {
+    animation: dashboardEntrance 0.35s ease-out both;
+}
+
+.workspace-page-heading {
+    margin: 5px 0 24px;
+}
+
+.workspace-page-heading h1 {
+    margin: 0;
+    font-size: clamp(26px, 3vw, 34px);
+    letter-spacing: -1px;
+}
+
+.workspace-page-heading > p:last-child {
+    margin: 9px 0 0;
+    color: var(--text-secondary, #788498);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.rules-coming-soon {
+    max-width: 760px;
+}
+
+@media (max-width: 760px) {
+    .sidebar {
+        display: block;
+        min-height: auto;
+        padding: 15px 16px;
+        border-right: 0;
+        border-bottom: 1px solid var(--border-color, #e9edf3);
+    }
+
+    .brand {
+        margin-bottom: 15px;
+    }
+
+    .navigation {
+        display: flex;
+        gap: 7px;
+        overflow-x: auto;
+        padding-bottom: 3px;
+    }
+
+    .navigation .nav-item {
+        width: auto;
+        flex: 0 0 auto;
+        white-space: nowrap;
+        padding: 10px 12px;
+    }
+
+    .sidebar-bottom {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .workspace-page {
+        animation: none !important;
+    }
+}
+/* Mobile Navigation Fix */
+@media (max-width: 760px) {
+    .app-shell {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sidebar {
+        display: flex !important;
+        flex-direction: column;
+        min-height: auto;
+        width: 100%;
+        padding: 14px 16px;
+        border-right: none;
+        border-bottom: 1px solid var(--border-color, #e9edf3);
+    }
+
+    .brand {
+        margin-bottom: 15px;
+    }
+
+    .navigation {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        padding-bottom: 5px;
+        scrollbar-width: thin;
+    }
+
+    .navigation .nav-item {
+        flex: 0 0 auto;
+        width: auto;
+        white-space: nowrap;
+        padding: 10px 13px;
+    }
+
+    .sidebar-bottom {
+        display: none;
+    }
+}

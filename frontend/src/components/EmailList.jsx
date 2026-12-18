@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import "./EmailList.css";
 
@@ -17,6 +16,7 @@ function EmailList({ token }) {
     const [emails, setEmails] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
+    const [emailRetryCount, setEmailRetryCount] = useState(0);
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedCategory, setSelectedCategory] = useState("");
     const [selectedIds, setSelectedIds] = useState([]);
@@ -24,6 +24,7 @@ function EmailList({ token }) {
     const [protectedIds, setProtectedIds] = useState([]);
     const [protectionLoading, setProtectionLoading] = useState(false);
     const [protectionError, setProtectionError] = useState("");
+    const [protectionRetryCount, setProtectionRetryCount] = useState(0);
 
     const [actionLoading, setActionLoading] = useState(false);
     const [actionMessage, setActionMessage] = useState("");
@@ -78,7 +79,9 @@ function EmailList({ token }) {
                 if (!cancelled) {
                     setEmails([]);
                     setError(
-                        error.message || "Could not load emails"
+                        error instanceof TypeError
+                            ? "Unable to reach ClearMail. Check your internet connection and make sure the server is running."
+                            : error.message || "Could not load emails. Please try again."
                     );
                 }
             } finally {
@@ -93,7 +96,7 @@ function EmailList({ token }) {
         return () => {
             cancelled = true;
         };
-    }, [token, selectedCategory]);
+    }, [token, selectedCategory, emailRetryCount]);
 
     // Fetch the IDs of emails protected by this user.
     useEffect(() => {
@@ -143,7 +146,9 @@ function EmailList({ token }) {
                 if (!cancelled) {
                     setProtectedIds([]);
                     setProtectionError(
-                        error.message || "Could not check protected emails"
+                        error instanceof TypeError
+                            ? "Unable to reach ClearMail while checking protected emails."
+                            : error.message || "Could not check protected emails."
                     );
                 }
             } finally {
@@ -158,7 +163,7 @@ function EmailList({ token }) {
         return () => {
             cancelled = true;
         };
-    }, [token]);
+    }, [token, protectionRetryCount]);
 
     const normalizedSearch = searchTerm.trim().toLowerCase();
 
@@ -277,7 +282,9 @@ function EmailList({ token }) {
             );
         } catch (error) {
             setActionError(
-                error.message || "Cleanup operation failed"
+                error instanceof TypeError
+                    ? "Unable to reach ClearMail. Check your connection and try again."
+                    : error.message || "Cleanup operation failed. Please try again."
             );
         } finally {
             setActionLoading(false);
@@ -413,8 +420,18 @@ function EmailList({ token }) {
 
             {protectionError && token && (
                 <div className="email-list-error" role="alert">
-                    Protected-email indicators could not be loaded.
-                    Cleanup safeguards are still enforced by the backend.
+                    <p>
+                        Protected-email indicators could not be loaded.
+                        Cleanup safeguards are still enforced by the backend.
+                    </p>
+                    <button
+                        type="button"
+                        className="email-retry-button"
+                        onClick={() => setProtectionRetryCount((count) => count + 1)}
+                        disabled={protectionLoading}
+                    >
+                        Retry
+                    </button>
                 </div>
             )}
 
@@ -438,7 +455,15 @@ function EmailList({ token }) {
 
             {error && (
                 <div className="email-list-error" role="alert">
-                    {error}
+                    <p>{error}</p>
+                    <button
+                        type="button"
+                        className="email-retry-button"
+                        onClick={() => setEmailRetryCount((count) => count + 1)}
+                        disabled={loading}
+                    >
+                        Retry loading emails
+                    </button>
                 </div>
             )}
 

@@ -2,12 +2,14 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Dashboard from "./pages/Dashboard.jsx";
 import LandingPage from "./components/landing/LandingPage.jsx";
 
-
-
 function App() {
     const isOAuthCallback = new URLSearchParams(
         window.location.search
     ).has("oauth");
+
+    const hasSession = Boolean(
+        sessionStorage.getItem("clearmail_token")
+    );
 
     return (
         <BrowserRouter>
@@ -15,7 +17,7 @@ function App() {
                 <Route
                     path="/"
                     element={
-                        isOAuthCallback
+                        isOAuthCallback || hasSession
                             ? <Dashboard />
                             : <LandingPage />
                     }

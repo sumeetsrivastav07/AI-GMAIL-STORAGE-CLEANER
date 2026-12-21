@@ -120,9 +120,9 @@ function App() {
                         "Content-Type": "application/json"
                     }
                 });
-
+                console.log("Exchange status:", response.status);
                 const result = await response.json();
-
+                console.log("Exchange response:", result);
                 if (!response.ok || !result.success) {
                     throw new Error(
                         result.message || "Authentication exchange failed"
@@ -134,6 +134,10 @@ function App() {
                 }
 
                 sessionStorage.setItem(TOKEN_KEY, result.token);
+                console.log(
+                    "Token saved:",
+                    Boolean(sessionStorage.getItem(TOKEN_KEY))
+                );
 
                 sessionStorage.setItem(
                     USER_KEY,
@@ -659,113 +663,113 @@ function App() {
 
                     {activePage === "overview" && (
                         <>
-                    <section className="welcome-section">
-                        <div className="welcome-copy">
-                            <p className="eyebrow">
-                                YOUR EMAIL WORKSPACE
-                            </p>
+                            <section className="welcome-section">
+                                <div className="welcome-copy">
+                                    <p className="eyebrow">
+                                        YOUR EMAIL WORKSPACE
+                                    </p>
 
-                            <h1>
-                                A calmer inbox
-                                <br />
-                                starts with <span>clarity.</span>
-                            </h1>
+                                    <h1>
+                                        A calmer inbox
+                                        <br />
+                                        starts with <span>clarity.</span>
+                                    </h1>
 
-                            <p className="welcome-description">
-                                Understand your inbox, review cleanup
-                                activity, and keep important emails
-                                protected.
-                            </p>
+                                    <p className="welcome-description">
+                                        Understand your inbox, review cleanup
+                                        activity, and keep important emails
+                                        protected.
+                                    </p>
 
-                            {!isAuthenticated && (
-                                <p
-                                    style={{
-                                        marginTop: "12px",
-                                        fontSize: "12px",
-                                        color: "#64718b"
-                                    }}
-                                >
-                                    Connect your Google account to get
-                                    started.
-                                </p>
-                            )}
-                        </div>
-
-                        <div
-                            className="welcome-visual"
-                            aria-hidden="true"
-                        >
-                            <div className="visual-circle circle-one"></div>
-                            <div className="visual-circle circle-two"></div>
-
-                            <div className="mail-illustration">
-                                <div className="mail-top">
-                                    <span>✉</span>
-                                    <span className="mail-dot"></span>
+                                    {!isAuthenticated && (
+                                        <p
+                                            style={{
+                                                marginTop: "12px",
+                                                fontSize: "12px",
+                                                color: "#64718b"
+                                            }}
+                                        >
+                                            Connect your Google account to get
+                                            started.
+                                        </p>
+                                    )}
                                 </div>
 
-                                <div className="mail-line line-long"></div>
-                                <div className="mail-line line-short"></div>
-
-                                <div className="mail-check">✓</div>
-                            </div>
-
-                            <div className="floating-label">
-                                <span>✓</span> Protected first
-                            </div>
-                        </div>
-                    </section>
-
-                    <section className="stats-section">
-                        <div className="section-heading">
-                            <div>
-                                <h2>Inbox at a glance</h2>
-                                <p>
-                                    A summary of your email activity.
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="stats-grid">
-                            {displayStats.map((stat) => (
-                                <article
-                                    className="stat-card"
-                                    key={stat.label}
+                                <div
+                                    className="welcome-visual"
+                                    aria-hidden="true"
                                 >
-                                    <div
-                                        className={`stat-icon ${stat.color}`}
-                                    >
-                                        {stat.icon}
+                                    <div className="visual-circle circle-one"></div>
+                                    <div className="visual-circle circle-two"></div>
+
+                                    <div className="mail-illustration">
+                                        <div className="mail-top">
+                                            <span>✉</span>
+                                            <span className="mail-dot"></span>
+                                        </div>
+
+                                        <div className="mail-line line-long"></div>
+                                        <div className="mail-line line-short"></div>
+
+                                        <div className="mail-check">✓</div>
                                     </div>
 
-                                    <p className="stat-label">
-                                        {stat.label}
-                                    </p>
+                                    <div className="floating-label">
+                                        <span>✓</span> Protected first
+                                    </div>
+                                </div>
+                            </section>
 
-                                    <h3 className="stat-value">
-                                        {stat.value}
-                                    </h3>
+                            <section className="stats-section">
+                                <div className="section-heading">
+                                    <div>
+                                        <h2>Inbox at a glance</h2>
+                                        <p>
+                                            A summary of your email activity.
+                                        </p>
+                                    </div>
+                                </div>
 
-                                    <p className="stat-detail">
-                                        {stat.detail}
-                                    </p>
-                                </article>
-                            ))}
-                        </div>
-                    </section>
+                                <div className="stats-grid">
+                                    {displayStats.map((stat) => (
+                                        <article
+                                            className="stat-card"
+                                            key={stat.label}
+                                        >
+                                            <div
+                                                className={`stat-icon ${stat.color}`}
+                                            >
+                                                {stat.icon}
+                                            </div>
 
-                    <section className="dashboard-panels">
-                        <CleanupActivity
-                            token={isAuthenticated ? authToken : ""}
-                        />
+                                            <p className="stat-label">
+                                                {stat.label}
+                                            </p>
 
-                        <CategoryBreakdown
-                            categoryCounts={categoryCounts || {}}
-                        />
-                    </section>
+                                            <h3 className="stat-value">
+                                                {stat.value}
+                                            </h3>
 
-                    {/* Actual email list */}
-                    <EmailList token={isAuthenticated ? authToken : ""} />
+                                            <p className="stat-detail">
+                                                {stat.detail}
+                                            </p>
+                                        </article>
+                                    ))}
+                                </div>
+                            </section>
+
+                            <section className="dashboard-panels">
+                                <CleanupActivity
+                                    token={isAuthenticated ? authToken : ""}
+                                />
+
+                                <CategoryBreakdown
+                                    categoryCounts={categoryCounts || {}}
+                                />
+                            </section>
+
+                            {/* Actual email list */}
+                            <EmailList token={isAuthenticated ? authToken : ""} />
 
                         </>
                     )}

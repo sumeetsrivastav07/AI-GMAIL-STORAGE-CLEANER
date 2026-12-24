@@ -1,3 +1,4 @@
+
 import express from "express";
 import User from "../models/User.js";
 import getGmailClient from "../services/gmailService.js";
@@ -9,11 +10,10 @@ import classifyEmailWithAI from "../services/aiService.js";
 
 const router = express.Router();
 
-router.get("/profile", async (req, res) => {
+// GET Gmail profile
+router.get("/profile", authMiddleware, async (req, res) => {
     try {
-        const user = await User.findOne({
-            email: "sumeetsrivastav0728@gmail.com"
-        });
+        const user = await User.findById(req.userId);
 
         if (!user || !user.googleRefreshToken) {
             return res.status(401).json({
@@ -32,7 +32,7 @@ router.get("/profile", async (req, res) => {
 
         res.json({
             success: true,
-            message: "Gmail message fetched successfully",
+            message: "Gmail profile fetched successfully",
             data: emailMetadata
         });
     } catch (error) {
@@ -45,6 +45,8 @@ router.get("/profile", async (req, res) => {
     }
 });
 
+
+// GET and classify Gmail messages
 router.get("/messages", authMiddleware, async (req, res) => {
     try {
         const user = await User.findById(req.userId);
@@ -79,17 +81,21 @@ router.get("/messages", authMiddleware, async (req, res) => {
                 });
 
                 const parsedEmail = parseEmailMetadata(response.data);
+
                 const existingEmail = await Email.findOne({
                     userId: user._id,
                     messageId: parsedEmail.messageId
                 });
+
                 let category;
                 let aiClassified = false;
 
-                if (existingEmail?.aiClassified) {
+                // Reuse existing classification
+                if (existingEmail?.category) {
                     category = existingEmail.category;
-                    aiClassified = true;
+                    aiClassified = existingEmail.aiClassified ?? false;
                 } else {
+                    // Try AI classification for new emails
                     try {
                         const aiResult = await classifyEmailWithAI({
                             sender: parsedEmail.sender,
@@ -97,14 +103,16 @@ router.get("/messages", authMiddleware, async (req, res) => {
                         });
 
                         category = aiResult.category;
-                        aiClassified = aiResult.aiClassified;
+                        aiClassified = true;
+
                     } catch (error) {
-                        console.error(
-                            "AI classification failed:",
+                        console.warn(
+                            "AI unavailable. Using rule-based classification:",
                             error.message
                         );
 
                         category = classifyEmail(parsedEmail);
+                        aiClassified = false;
                     }
                 }
 
@@ -115,32 +123,41 @@ router.get("/messages", authMiddleware, async (req, res) => {
                 };
             })
         );
+
+        // Save or update emails in MongoDB
         const emailsToSave = emailMetadata.map((email) => ({
             userId: user._id,
             ...email
         }));
 
-        await Email.bulkWrite(
-            emailsToSave.map((email) => ({
-                updateOne: {
-                    filter: {
-                        userId: email.userId,
-                        messageId: email.messageId
-                    },
-                    update: {
-                        $set: email
-                    },
-                    upsert: true
-                }
-            }))
-        );
+        if (emailsToSave.length > 0) {
+            await Email.bulkWrite(
+                emailsToSave.map((email) => ({
+                    updateOne: {
+                        filter: {
+                            userId: email.userId,
+                            messageId: email.messageId
+                        },
+                        update: {
+                            $set: email
+                        },
+                        upsert: true
+                    }
+                }))
+            );
+        }
+
         res.json({
             success: true,
             message: "Gmail messages processed successfully",
             data: emailMetadata
         });
+
     } catch (error) {
-        console.error("Gmail messages processing failed:", error.message);
+        console.error(
+            "Gmail messages processing failed:",
+            error.message
+        );
 
         res.status(500).json({
             success: false,
@@ -148,6 +165,9 @@ router.get("/messages", authMiddleware, async (req, res) => {
         });
     }
 });
+
+
+// GET individual Gmail message
 router.get("/messages/:messageId", authMiddleware, async (req, res) => {
     try {
         const user = await User.findById(req.userId);
@@ -177,6 +197,7 @@ router.get("/messages/:messageId", authMiddleware, async (req, res) => {
             message: "Gmail message fetched successfully",
             data: response.data
         });
+
     } catch (error) {
         console.error("Gmail message fetch failed:", error.message);
 
@@ -187,6 +208,8 @@ router.get("/messages/:messageId", authMiddleware, async (req, res) => {
     }
 });
 
+
+// GET stored emails with optional category filtering
 router.get("/emails", authMiddleware, async (req, res) => {
     try {
         const user = await User.findById(req.userId);
@@ -216,6 +239,7 @@ router.get("/emails", authMiddleware, async (req, res) => {
             message: "Emails fetched successfully",
             data: emails
         });
+
     } catch (error) {
         console.error("Email filtering failed:", error.message);
 
@@ -227,6 +251,7 @@ router.get("/emails", authMiddleware, async (req, res) => {
 });
 
 
+// GET email statistics
 router.get("/stats", authMiddleware, async (req, res) => {
     try {
         const categories = [
@@ -268,6 +293,7 @@ router.get("/stats", authMiddleware, async (req, res) => {
                 categoryCounts
             }
         });
+
     } catch (error) {
         console.error(
             "Email statistics fetch failed:",
@@ -280,6 +306,5 @@ router.get("/stats", authMiddleware, async (req, res) => {
         });
     }
 });
-
 
 export default router;

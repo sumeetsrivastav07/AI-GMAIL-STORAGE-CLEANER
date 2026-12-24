@@ -451,6 +451,97 @@ router.post("/bulk", authMiddleware, async (req, res) => {
     }
 });
 
+// Smart cleanup recommendations
+router.get("/recommendations", authMiddleware, async (req, res) => {
+    try {
+        const emails = await Email.find({
+            userId: req.userId,
+            labels: "INBOX",
+            category: { $in: ["promotional", "newsletter", "social", "other"] }
+        }).sort({ date: 1 });
+
+        const now = Date.now();
+
+        const ageThresholds = {
+            promotional: 30,
+            newsletter: 30,
+            social: 60,
+            other: 90
+        };
+
+        const recommendations = [];
+
+        for (const email of emails) {
+            if (!email.date || Number.isNaN(new Date(email.date).getTime())) {
+                continue;
+            }
+
+            if (
+                (email.labels || []).some((label) =>
+                    ["TRASH", "SPAM", "DRAFT", "SENT"].includes(label)
+                )
+            ) {
+                continue;
+            }
+
+            const evaluation = await evaluateEmailRule({
+                userId: req.userId,
+                messageId: email.messageId,
+                sender: email.sender
+            });
+
+            // Never recommend protected or whitelisted emails.
+            if (
+                evaluation.action === "protect" ||
+                evaluation.action === "delete"
+            ) {
+                continue;
+            }
+
+            const ageInDays = Math.floor(
+                (now - new Date(email.date).getTime()) /
+                (1000 * 60 * 60 * 24)
+            );
+
+            const threshold = ageThresholds[email.category] || 90;
+
+            if (ageInDays < threshold) {
+                continue;
+            }
+
+            recommendations.push({
+                messageId: email.messageId,
+                sender: email.sender,
+                subject: email.subject,
+                category: email.category,
+                date: email.date,
+                ageInDays,
+                suggestedAction: "archive",
+                reason: evaluation.action === "archive"
+                    ? "Your active rule recommends archiving this sender."
+                    : `${email.category} email has been in your inbox for ${ageInDays} days.`
+            });
+        }
+
+        res.json({
+            success: true,
+            message: "Cleanup recommendations generated successfully",
+            data: {
+                count: recommendations.length,
+                recommendations
+            }
+        });
+    } catch (error) {
+        console.error("Recommendation generation failed:", error.message);
+
+        res.status(500).json({
+            success: false,
+            message: "Failed to generate cleanup recommendations"
+        });
+    }
+});
+
+
 router.get("/history", authMiddleware, async (req, res) => {
     try {
         const history = await CleanupHistory.find({

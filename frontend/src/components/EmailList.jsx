@@ -17,6 +17,7 @@ function EmailList({ token }) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [emailRetryCount, setEmailRetryCount] = useState(0);
+
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedCategory, setSelectedCategory] = useState("");
     const [selectedIds, setSelectedIds] = useState([]);
@@ -30,7 +31,13 @@ function EmailList({ token }) {
     const [actionMessage, setActionMessage] = useState("");
     const [actionError, setActionError] = useState("");
 
-    // Fetch saved emails, filtered by category when selected.
+    // Smart cleanup recommendations
+    const [recommendations, setRecommendations] = useState([]);
+    const [recommendationLoading, setRecommendationLoading] = useState(false);
+    const [recommendationError, setRecommendationError] = useState("");
+    const [recommendationRetry, setRecommendationRetry] = useState(0);
+
+    // Fetch saved emails
     useEffect(() => {
         if (!token) {
             setEmails([]);
@@ -98,7 +105,7 @@ function EmailList({ token }) {
         };
     }, [token, selectedCategory, emailRetryCount]);
 
-    // Fetch the IDs of emails protected by this user.
+    // Fetch protected email IDs
     useEffect(() => {
         if (!token) {
             setProtectedIds([]);
@@ -132,9 +139,7 @@ function EmailList({ token }) {
                 }
 
                 if (!Array.isArray(result.data)) {
-                    throw new Error(
-                        "Invalid protected-email data received"
-                    );
+                    throw new Error("Invalid protected-email data received");
                 }
 
                 if (!cancelled) {
@@ -165,6 +170,72 @@ function EmailList({ token }) {
         };
     }, [token, protectionRetryCount]);
 
+    // Fetch smart cleanup recommendations
+    useEffect(() => {
+        if (!token) {
+            setRecommendations([]);
+            setRecommendationError("");
+            setRecommendationLoading(false);
+            return;
+        }
+
+        let cancelled = false;
+
+        const fetchRecommendations = async () => {
+            setRecommendationLoading(true);
+            setRecommendationError("");
+
+            try {
+                const response = await fetch(
+                    `${BACKEND_ORIGIN}/api/cleanup/recommendations`,
+                    {
+                        headers: {
+                            Authorization: `Bearer ${token}`
+                        }
+                    }
+                );
+
+                const result = await response.json();
+
+                if (!response.ok || !result.success) {
+                    throw new Error(
+                        result.message || "Failed to load recommendations"
+                    );
+                }
+
+                const recommendationList =
+                    result.data?.recommendations;
+
+                if (!Array.isArray(recommendationList)) {
+                    throw new Error("Invalid recommendation data received");
+                }
+
+                if (!cancelled) {
+                    setRecommendations(recommendationList);
+                }
+            } catch (error) {
+                if (!cancelled) {
+                    setRecommendations([]);
+                    setRecommendationError(
+                        error instanceof TypeError
+                            ? "Unable to reach ClearMail while loading recommendations."
+                            : error.message || "Could not load recommendations."
+                    );
+                }
+            } finally {
+                if (!cancelled) {
+                    setRecommendationLoading(false);
+                }
+            }
+        };
+
+        fetchRecommendations();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [token, recommendationRetry]);
+
     const normalizedSearch = searchTerm.trim().toLowerCase();
 
     const filteredEmails = emails.filter((email) => {
@@ -176,6 +247,10 @@ function EmailList({ token }) {
             .includes(normalizedSearch);
     });
 
+    const eligibleRecommendations = recommendations.filter(
+        (email) => !protectedIds.includes(email.messageId)
+    );
+
     const allVisibleSelected =
         filteredEmails.length > 0 &&
         filteredEmails.every((email) =>
@@ -183,6 +258,10 @@ function EmailList({ token }) {
         );
 
     const toggleEmail = (messageId) => {
+        if (protectedIds.includes(messageId)) {
+            return;
+        }
+
         setSelectedIds((previousIds) =>
             previousIds.includes(messageId)
                 ? previousIds.filter((id) => id !== messageId)
@@ -194,15 +273,17 @@ function EmailList({ token }) {
     };
 
     const toggleAllVisible = () => {
-        const visibleIds = filteredEmails.map(
-            (email) => email.messageId
-        );
+        const visibleIds = filteredEmails
+            .filter((email) => !protectedIds.includes(email.messageId))
+            .map((email) => email.messageId);
 
-        if (allVisibleSelected) {
+        const allSelected =
+            visibleIds.length > 0 &&
+            visibleIds.every((id) => selectedIds.includes(id));
+
+        if (allSelected) {
             setSelectedIds((previousIds) =>
-                previousIds.filter(
-                    (id) => !visibleIds.includes(id)
-                )
+                previousIds.filter((id) => !visibleIds.includes(id))
             );
         } else {
             setSelectedIds((previousIds) => [
@@ -220,6 +301,30 @@ function EmailList({ token }) {
         setActionError("");
     };
 
+    // Select all eligible recommendations
+    const selectRecommendations = () => {
+        const recommendedIds = eligibleRecommendations.map(
+            (email) => email.messageId
+        );
+
+        if (recommendedIds.length === 0) {
+            return;
+        }
+
+        setSelectedIds((previousIds) => [
+            ...new Set([...previousIds, ...recommendedIds])
+        ]);
+
+        setActionMessage("");
+        setActionError("");
+    };
+
+    // Select or deselect one recommendation
+    const toggleRecommendation = (messageId) => {
+        toggleEmail(messageId);
+    };
+
+    // Perform explicitly confirmed cleanup
     const handleCleanup = async (action) => {
         if (!token || selectedIds.length === 0 || actionLoading) {
             return;
@@ -280,6 +385,9 @@ function EmailList({ token }) {
             setActionMessage(
                 `${result.message}. Processed: ${result.data.processedCount}; skipped: ${result.data.protectedSkippedCount}.`
             );
+
+            // Refresh recommendations after cleanup
+            setRecommendationRetry((count) => count + 1);
         } catch (error) {
             setActionError(
                 error instanceof TypeError
@@ -307,6 +415,8 @@ function EmailList({ token }) {
 
     return (
         <section className="email-list-section">
+
+            {/* Email list heading */}
             <div className="email-list-heading">
                 <div>
                     <h2>Your emails</h2>
@@ -320,6 +430,7 @@ function EmailList({ token }) {
                 </span>
             </div>
 
+            {/* Search and category filters */}
             <div className="email-controls">
                 <input
                     className="email-search-input"
@@ -351,6 +462,153 @@ function EmailList({ token }) {
                 </select>
             </div>
 
+            {/* Smart cleanup recommendations */}
+            {token && (
+                <div className="cleanup-recommendations">
+                    <div className="email-list-heading">
+                        <div>
+                            <h2>Smart Cleanup Recommendations</h2>
+                            <p>
+                                Review old, low-priority emails that may be
+                                ready for archiving.
+                            </p>
+                        </div>
+
+                        <span className="email-total">
+                            {recommendationLoading
+                                ? "Analyzing..."
+                                : `${recommendations.length} suggestions`}
+                        </span>
+                    </div>
+
+                    {recommendationLoading && (
+                        <div className="email-list-message">
+                            Analyzing your saved emails...
+                        </div>
+                    )}
+
+                    {recommendationError && (
+                        <div className="email-list-error" role="alert">
+                            <p>{recommendationError}</p>
+
+                            <button
+                                type="button"
+                                className="email-retry-button"
+                                onClick={() =>
+                                    setRecommendationRetry((count) => count + 1)
+                                }
+                                disabled={recommendationLoading}
+                            >
+                                Retry recommendations
+                            </button>
+                        </div>
+                    )}
+
+                    {!recommendationLoading &&
+                        !recommendationError &&
+                        recommendations.length === 0 && (
+                            <div className="email-list-message">
+                                No cleanup recommendations right now.
+                                Your inbox looks good!
+                            </div>
+                        )}
+
+                    {!recommendationLoading &&
+                        !recommendationError &&
+                        recommendations.length > 0 && (
+                            <>
+                                <div className="selection-toolbar">
+                                    <span>
+                                        {eligibleRecommendations.length} eligible
+                                        email(s) recommended for archiving
+                                    </span>
+
+                                    <button
+                                        type="button"
+                                        className="clear-selection-button"
+                                        onClick={selectRecommendations}
+                                        disabled={
+                                            actionLoading ||
+                                            eligibleRecommendations.length === 0
+                                        }
+                                    >
+                                        Select recommendations
+                                    </button>
+                                </div>
+
+                                {recommendations.map((email) => {
+                                    const isProtected =
+                                        protectedIds.includes(email.messageId);
+
+                                    const isSelected =
+                                        selectedIds.includes(email.messageId);
+
+                                    return (
+                                        <article
+                                            className={`email-item ${isSelected ? "selected" : ""}`}
+                                            key={email.messageId}
+                                        >
+                                            <input
+                                                className="email-select-checkbox"
+                                                type="checkbox"
+                                                checked={isSelected}
+                                                disabled={
+                                                    actionLoading || isProtected
+                                                }
+                                                onChange={() =>
+                                                    toggleRecommendation(
+                                                        email.messageId
+                                                    )
+                                                }
+                                                aria-label={`Select recommendation: ${email.subject || "No subject"}`}
+                                            />
+
+                                            <div className="email-item-main">
+                                                <div className="email-sender-row">
+                                                    <h3>
+                                                        {email.sender || "Unknown sender"}
+                                                    </h3>
+
+                                                    {isProtected ? (
+                                                        <span className="protected-badge">
+                                                            ✓ Protected
+                                                        </span>
+                                                    ) : (
+                                                        <span className="email-category">
+                                                            Archive suggested
+                                                        </span>
+                                                    )}
+                                                </div>
+
+                                                <p className="email-subject">
+                                                    {email.subject || "(No subject)"}
+                                                </p>
+
+                                                <div className="email-item-meta">
+                                                    <span>
+                                                        {email.category}
+                                                    </span>
+
+                                                    <span>
+                                                        {email.ageInDays} days old
+                                                    </span>
+
+                                                    <span>
+                                                        {formatDate(email.date)}
+                                                    </span>
+                                                </div>
+
+                                                <p>{email.reason}</p>
+                                            </div>
+                                        </article>
+                                    );
+                                })}
+                            </>
+                        )}
+                </div>
+            )}
+
+            {/* Select all and selection count */}
             {token && !loading && !error && emails.length > 0 && (
                 <div className="selection-toolbar">
                     <label className="select-all-label">
@@ -358,8 +616,14 @@ function EmailList({ token }) {
                             type="checkbox"
                             checked={allVisibleSelected}
                             onChange={toggleAllVisible}
-                            disabled={filteredEmails.length === 0}
+                            disabled={
+                                filteredEmails.filter(
+                                    (email) =>
+                                        !protectedIds.includes(email.messageId)
+                                ).length === 0
+                            }
                         />
+
                         <span>Select all visible</span>
                     </label>
 
@@ -380,6 +644,7 @@ function EmailList({ token }) {
                 </div>
             )}
 
+            {/* Cleanup actions */}
             {selectedIds.length > 0 && (
                 <div className="email-action-toolbar">
                     <p>Manage {selectedIds.length} selected email(s)</p>
@@ -391,7 +656,9 @@ function EmailList({ token }) {
                             onClick={() => handleCleanup("archive")}
                             disabled={actionLoading || !token}
                         >
-                            {actionLoading ? "Processing..." : "Archive selected"}
+                            {actionLoading
+                                ? "Processing..."
+                                : "Archive selected"}
                         </button>
 
                         <button
@@ -400,12 +667,15 @@ function EmailList({ token }) {
                             onClick={() => handleCleanup("delete")}
                             disabled={actionLoading || !token}
                         >
-                            {actionLoading ? "Processing..." : "Move to Trash"}
+                            {actionLoading
+                                ? "Processing..."
+                                : "Move to Trash"}
                         </button>
                     </div>
                 </div>
             )}
 
+            {/* Action feedback */}
             {actionMessage && (
                 <div className="cleanup-action-success" role="status">
                     {actionMessage}
@@ -418,16 +688,20 @@ function EmailList({ token }) {
                 </div>
             )}
 
+            {/* Protection status */}
             {protectionError && token && (
                 <div className="email-list-error" role="alert">
                     <p>
                         Protected-email indicators could not be loaded.
                         Cleanup safeguards are still enforced by the backend.
                     </p>
+
                     <button
                         type="button"
                         className="email-retry-button"
-                        onClick={() => setProtectionRetryCount((count) => count + 1)}
+                        onClick={() =>
+                            setProtectionRetryCount((count) => count + 1)
+                        }
                         disabled={protectionLoading}
                     >
                         Retry
@@ -441,25 +715,31 @@ function EmailList({ token }) {
                 </p>
             )}
 
+            {/* Authentication state */}
             {!token && (
                 <div className="email-list-message">
                     Connect Gmail to view your emails.
                 </div>
             )}
 
+            {/* Email loading */}
             {loading && (
                 <div className="email-list-message">
                     Loading your emails...
                 </div>
             )}
 
+            {/* Email fetch error */}
             {error && (
                 <div className="email-list-error" role="alert">
                     <p>{error}</p>
+
                     <button
                         type="button"
                         className="email-retry-button"
-                        onClick={() => setEmailRetryCount((count) => count + 1)}
+                        onClick={() =>
+                            setEmailRetryCount((count) => count + 1)
+                        }
                         disabled={loading}
                     >
                         Retry loading emails
@@ -467,6 +747,7 @@ function EmailList({ token }) {
                 </div>
             )}
 
+            {/* Empty state */}
             {!loading && !error && token && emails.length === 0 && (
                 <div className="email-list-message">
                     {selectedCategory
@@ -484,6 +765,7 @@ function EmailList({ token }) {
                     </div>
                 )}
 
+            {/* Main email list */}
             {!loading && !error && filteredEmails.length > 0 && (
                 <div className="email-list">
                     {filteredEmails.map((email) => {
@@ -497,22 +779,20 @@ function EmailList({ token }) {
 
                         return (
                             <article
-                                className={`email-item ${
-                                    isSelected ? "selected" : ""
-                                }`}
+                                className={`email-item ${isSelected ? "selected" : ""}`}
                                 key={email.messageId}
                             >
                                 <input
                                     className="email-select-checkbox"
                                     type="checkbox"
                                     checked={isSelected}
-                                    disabled={actionLoading}
+                                    disabled={
+                                        actionLoading || isProtected
+                                    }
                                     onChange={() =>
                                         toggleEmail(email.messageId)
                                     }
-                                    aria-label={`Select email: ${
-                                        email.subject || "No subject"
-                                    }`}
+                                    aria-label={`Select email: ${email.subject || "No subject"}`}
                                 />
 
                                 <div className="email-item-main">
@@ -523,8 +803,7 @@ function EmailList({ token }) {
 
                                         {isProtected && (
                                             <span className="protected-badge">
-                                                <span aria-hidden="true">✓</span>
-                                                Protected
+                                                ✓ Protected
                                             </span>
                                         )}
                                     </div>

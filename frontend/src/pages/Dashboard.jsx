@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "../App.css";
 import EmailList from "../components/EmailList.jsx";
 import ThemeToggle from "../components/ThemeToggle.jsx";
@@ -80,20 +80,16 @@ function App() {
     const [protectedEmailsLoading, setProtectedEmailsLoading] = useState(false);
     const [protectedEmailsError, setProtectedEmailsError] = useState("");
 
-
     const isAuthenticated = Boolean(authToken && authUser);
 
-
+    const oauthExchangeStarted = useRef(false);
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
         const oauthStatus = params.get("oauth");
 
-        if (!oauthStatus) {
-            return;
-        }
+        if (!oauthStatus) return;
 
-        // Remove OAuth query parameters from the address bar.
         window.history.replaceState(
             {},
             document.title,
@@ -106,11 +102,10 @@ function App() {
             return;
         }
 
-        if (oauthStatus !== "success") {
-            return;
-        }
+        if (oauthStatus !== "success") return;
 
-        let cancelled = false;
+        if (oauthExchangeStarted.current) return;
+        oauthExchangeStarted.current = true;
 
         const exchangeHandoff = async () => {
             try {
@@ -120,25 +115,16 @@ function App() {
                         "Content-Type": "application/json"
                     }
                 });
-                console.log("Exchange status:", response.status);
+
                 const result = await response.json();
-                console.log("Exchange response:", result);
+
                 if (!response.ok || !result.success) {
                     throw new Error(
                         result.message || "Authentication exchange failed"
                     );
                 }
 
-                if (cancelled) {
-                    return;
-                }
-
                 sessionStorage.setItem(TOKEN_KEY, result.token);
-                console.log(
-                    "Token saved:",
-                    Boolean(sessionStorage.getItem(TOKEN_KEY))
-                );
-
                 sessionStorage.setItem(
                     USER_KEY,
                     JSON.stringify(result.user)
@@ -150,21 +136,17 @@ function App() {
                 setIsConnecting(false);
 
             } catch (error) {
-                if (!cancelled) {
-                    setAuthError(
-                        error.message || "Google sign-in failed."
-                    );
+                console.error("OAuth exchange failed:", error);
 
-                    setIsConnecting(false);
-                }
+                setAuthError(
+                    error.message || "Google sign-in failed."
+                );
+
+                setIsConnecting(false);
             }
         };
 
         exchangeHandoff();
-
-        return () => {
-            cancelled = true;
-        };
     }, []);
 
 
